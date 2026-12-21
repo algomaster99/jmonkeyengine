@@ -78,6 +78,19 @@ test {
     }
 }
 
+// -Pclass.list=<JDK home>: run each module's tests in one JVM of that JDK and write the classes it loads to build/test.classlist
+if (project.hasProperty('class.list')) {
+    tasks.withType(Test) {
+        executable = "${project.property('class.list')}/bin/java"
+        maxParallelForks = 1
+        forkEvery = 0
+        enableAssertions = false
+        ignoreFailures = true
+        outputs.upToDateWhen { false }
+        jvmArgs "-XX:DumpLoadedClassList=${project.buildDir}/test.classlist"
+    }
+}
+
 task sourcesJar(type: Jar, dependsOn: classes, description: 'Creates a jar from the source files.') {
     classifier = 'sources'
     from sourceSets*.allSource
