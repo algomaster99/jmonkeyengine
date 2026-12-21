@@ -267,8 +267,8 @@ public final class AppSettings extends HashMap<String, Object> {
 
     static {
         defaults.put("CenterWindow", true);
-        defaults.put("Width", 640);
-        defaults.put("Height", 480);
+        defaults.put("Width", 1920);
+        defaults.put("Height", 1080);
         defaults.put("BitsPerPixel", 24);
         defaults.put("Frequency", 60);
         defaults.put("DepthBits", 24);

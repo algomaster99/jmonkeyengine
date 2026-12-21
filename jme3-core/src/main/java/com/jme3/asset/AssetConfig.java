@@ -62,6 +62,11 @@ public final class AssetConfig {
             return Class.forName(name);
         } catch (ClassNotFoundException ex) {
             return null;
+        } catch (Exception e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+            return null;
         }
     }
 

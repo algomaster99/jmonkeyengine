@@ -13,4 +13,8 @@ dependencies {
     api project(':jme3-core')
     api 'com.google.code.gson:gson:2.8.1'
     testImplementation project(':jme3-desktop')
+    api 'javax.xml.bind:jaxb-api:2.3.0'
+    api 'javax.xml.bind:jaxb-api:2.3.0'
+    api 'com.sun.xml.bind:jaxb-core:2.3.0'
+    api 'com.sun.xml.bind:jaxb-impl:2.3.0'
 }

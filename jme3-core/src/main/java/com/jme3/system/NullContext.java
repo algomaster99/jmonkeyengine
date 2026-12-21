@@ -78,7 +78,13 @@ public class NullContext implements JmeContext, Runnable {
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             @Override
             public void uncaughtException(Thread thread, Throwable thrown) {
-                listener.handleError("Uncaught exception thrown in "+thread.toString(), thrown);
+                if (thrown instanceof OutOfMemoryError) {
+                    System.err.println(thrown);
+                    thrown.printStackTrace();
+                    System.exit(1);
+                } else {
+                    listener.handleError("Uncaught exception thrown in "+thread.toString(), thrown);
+                }
             }
         });
 

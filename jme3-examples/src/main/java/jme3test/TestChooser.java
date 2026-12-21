@@ -53,11 +53,7 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
@@ -77,7 +73,7 @@ import javax.swing.event.ListSelectionListener;
  * Class with a main method that displays a dialog to choose any jME demo to be
  * started.
  */
-public class TestChooser extends JFrame {
+public class TestChooser {
     private static final Logger logger = Logger.getLogger(TestChooser.class
             .getName());
 
@@ -87,7 +83,7 @@ public class TestChooser extends JFrame {
      * Only accessed from EDT
      */
     private List<Class<?>> selectedClass = null;
-    private boolean showSetting = true;
+    private static boolean showSetting = false;
 
     private ExecutorService executorService;
 
@@ -95,20 +91,12 @@ public class TestChooser extends JFrame {
      * Constructs a new TestChooser that is initially invisible.
      */
     public TestChooser() throws HeadlessException {
-        super("TestChooser");
+        // We do not need this for headless mode testing
+        // super("TestChooser");
         /* This listener ends application when window is closed (x button on top right corner of test chooser).
          * @see issue#85 https://github.com/jMonkeyEngine/jmonkeyengine/issues/85
          */
-        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-    }
-
-    @Override
-    public void dispose() {
-        if (executorService != null) {
-            executorService.shutdown();
-        }
-
-        super.dispose();
+        // setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
     }
 
     /**
@@ -213,11 +201,13 @@ public class TestChooser extends JFrame {
         // Get the list of the files contained in the package
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory, getFileFilter())) {
             for (Path file : stream) {
-
                 // we are only interested in .class files
                 if (Files.isDirectory(file)) {
                     if (recursive) {
-                        addAllFilesInDirectory(file, allClasses, packageName + file.getFileName() + ".", true);
+                        String dir = file.getFileName().toString();
+                        if (dir.charAt(dir.length()-1) == '/')
+                            dir = dir.substring(0, dir.length()-1);
+                        addAllFilesInDirectory(file, allClasses, packageName + dir + ".", true);
                     }
                 } else {
                     Class<?> result = load(packageName + file.getFileName());
@@ -251,14 +241,14 @@ public class TestChooser extends JFrame {
 
     private void startApp(final List<Class<?>> appClass) {
         if (appClass == null || appClass.isEmpty()) {
-            JOptionPane.showMessageDialog(rootPane,
-                                          "Please select a test from the list",
-                                          "Error",
-                                          JOptionPane.ERROR_MESSAGE);
+            System.err.println("Error: Please select a test from the list");
             return;
         }
-
-        executorService.submit(getAppRunner(appClass));
+        try {
+            executorService.submit(getAppRunner(appClass)).get();  // wait for completion
+        } catch (Exception e) {
+            System.err.println("Job interrupted: "+e);
+        }
     }
 
     private Runnable getAppRunner(final List<Class<?>> appClass) {
@@ -267,26 +257,16 @@ public class TestChooser extends JFrame {
             public void run() {
                 for (Class<?> clazz : appClass) {
                     try {
-                        if (LegacyApplication.class.isAssignableFrom(clazz)) {
-                            Object app = clazz.newInstance();
-                            if (app instanceof SimpleApplication) {
-                                final Method settingMethod = clazz.getMethod("setShowSettings", boolean.class);
-                                settingMethod.invoke(app, showSetting);
-                            }
-                            final Method mainMethod = clazz.getMethod("start");
-                            mainMethod.invoke(app);
+                        if (LegacyApplication.class.isAssignableFrom(clazz) && !clazz.getName().equals("TestMultiplesFilters")) {
+                            Object app = clazz.getConstructor().newInstance();
+                            final Method mainMethod = clazz.getMethod("start", JmeContext.Type.class);
+
+                            mainMethod.invoke(app, JmeContext.Type.Headless);
                             Field contextField = LegacyApplication.class.getDeclaredField("context");
                             contextField.setAccessible(true);
-                            JmeContext context = null;
-                            while (context == null) {
-                                context = (JmeContext) contextField.get(app);
-                                Thread.sleep(100);
-                            }
-                            while (!context.isCreated()) {
-                                Thread.sleep(100);
-                            }
-                            while (context.isCreated()) {
-                                Thread.sleep(100);
+                            JmeContext context = (JmeContext) contextField.get(app);
+                            synchronized(context) {
+                                context.wait();
                             }
                         } else {
                             final Method mainMethod = clazz.getMethod("main", (new String[0]).getClass());
@@ -311,85 +291,6 @@ public class TestChooser extends JFrame {
                 }
             }
         };
-    }
-
-    /**
-     * Code to create components and action listeners.
-     *
-     * @param classes
-     *            what Classes to show in the list box
-     */
-    private void setup(Collection<Class<?>> classes) {
-        final JPanel mainPanel = new JPanel();
-        mainPanel.setLayout(new BorderLayout());
-        getContentPane().setLayout(new BorderLayout());
-        getContentPane().add(mainPanel, BorderLayout.CENTER);
-        mainPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
-
-        final FilteredJList list = new FilteredJList();
-        list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        DefaultListModel<Class<?>> model = new DefaultListModel<>();
-        model.ensureCapacity(classes.size());
-        for (Class<?> c : classes) {
-            model.addElement(c);
-        }
-        list.setModel(model);
-
-        mainPanel.add(createSearchPanel(list), BorderLayout.NORTH);
-        mainPanel.add(new JScrollPane(list), BorderLayout.CENTER);
-
-        list.getSelectionModel().addListSelectionListener(
-                new ListSelectionListener() {
-                    @Override
-                    public void valueChanged(ListSelectionEvent e) {
-                        selectedClass = list.getSelectedValuesList();
-                    }
-                });
-        list.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && selectedClass != null) {
-                    startApp(selectedClass);
-                }
-            }
-        });
-        list.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyTyped(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    startApp(selectedClass);
-                } else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-                    dispose();
-                }
-            }
-        });
-
-        final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        mainPanel.add(buttonPanel, BorderLayout.PAGE_END);
-
-        final JButton okButton = new JButton("Ok");
-        okButton.setMnemonic('O');
-        buttonPanel.add(okButton);
-        getRootPane().setDefaultButton(okButton);
-        okButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                startApp(selectedClass);
-            }
-        });
-
-        final JButton cancelButton = new JButton("Cancel");
-        cancelButton.setMnemonic('C');
-        buttonPanel.add(cancelButton);
-        cancelButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                dispose();
-            }
-        });
-
-        pack();
-        center();
     }
 
     private class FilteredJList extends JList<Class<?>> {
@@ -437,22 +338,6 @@ public class TestChooser extends JFrame {
     }
 
     /**
-     * center the frame.
-     */
-    private void center() {
-        Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
-        Dimension frameSize = this.getSize();
-        if (frameSize.height > screenSize.height) {
-            frameSize.height = screenSize.height;
-        }
-        if (frameSize.width > screenSize.width) {
-            frameSize.width = screenSize.width;
-        }
-        this.setLocation((screenSize.width - frameSize.width) / 2,
-                (screenSize.height - frameSize.height) / 2);
-    }
-
-    /**
      * Start the chooser.
      *
      * @param args
@@ -474,10 +359,24 @@ public class TestChooser extends JFrame {
             }
         });
         final Set<Class<?>> classes = new LinkedHashSet<>();
-        logger.fine("Composing Test list...");
         addDisplayedClasses(classes);
-        setup(classes);
-        setVisible(true);
+        Iterator<Class<?>> i = classes.iterator();
+        while (i.hasNext()){
+            String name = i.next().getName();
+            if (!contains(args, name))
+                i.remove();
+        }
+        final List<Class<?>> selected = new ArrayList<Class<?>>();
+        selected.addAll(classes);
+        startApp(selected);
+    }
+
+    private static boolean contains(String[] args, String name){
+        for (String packageName : args){
+            if (name.contains(packageName))
+                return true;
+        }
+        return false;
     }
 
     protected void addDisplayedClasses(Set<Class<?>> classes) {

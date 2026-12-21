@@ -48,6 +48,12 @@ import com.jme3.scene.Spatial.CullHint;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext.Type;
 import com.jme3.system.JmeSystem;
+import com.jme3.system.NanoTimer;
+
+import java.util.Random;
+import java.io.FileWriter;
+import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 
 /**
  * <code>SimpleApplication</code> is the base class for all jME3 Applications.
@@ -70,6 +76,11 @@ public abstract class SimpleApplication extends LegacyApplication {
     public static final String INPUT_MAPPING_MEMORY = DebugKeysAppState.INPUT_MAPPING_MEMORY;
     public static final String INPUT_MAPPING_HIDE_STATS = "SIMPLEAPP_HideStats";
 
+    private Method dacapoRequestsStarting;
+    private Method dacapoRequestsFinished;
+    private Method dacapoRequestStart;
+    private Method dacapoRequestEnd;
+
     protected Node rootNode = new Node("Root Node");
     protected Node guiNode = new Node("Gui Node");
     protected BitmapText fpsText;
@@ -77,6 +88,8 @@ public abstract class SimpleApplication extends LegacyApplication {
     protected FlyByCamera flyCam;
     protected boolean showSettings = true;
     final private AppActionListener actionListener = new AppActionListener();
+    private Random random = new Random(0);
+    private final int framesToRender = Integer.parseInt(System.getProperty("framesToRender"));
 
     private class AppActionListener implements ActionListener {
 
@@ -103,6 +116,17 @@ public abstract class SimpleApplication extends LegacyApplication {
 
     public SimpleApplication(AppState... initialStates) {
         super(initialStates);
+        try {
+            Class<?> clazz = Class.forName("org.dacapo.harness.LatencyReporter", true, SimpleApplication.class.getClassLoader());
+            dacapoRequestStart = clazz.getMethod("start", int.class);
+            dacapoRequestEnd = clazz.getMethod("end", int.class);
+            dacapoRequestsStarting = clazz.getDeclaredMethod("requestsStarting", null);
+            dacapoRequestsFinished = clazz.getDeclaredMethod("requestsFinished", null);
+        } catch (ClassNotFoundException e) {
+            System.err.println("Failed to access DaCapo latency reporter: "+e);
+        } catch (NoSuchMethodException e) {
+            System.err.println("Failed trying to create latency stats: "+e);
+        }
     }
 
     @Override
@@ -195,49 +219,95 @@ public abstract class SimpleApplication extends LegacyApplication {
 
     @Override
     public void initialize() {
-        super.initialize();
+        try {
+            super.initialize();
 
-        // Several things rely on having this
-        guiFont = loadGuiFont();
+            // Several things rely on having this
+            guiFont = loadGuiFont();
 
-        guiNode.setQueueBucket(Bucket.Gui);
-        guiNode.setCullHint(CullHint.Never);
-        viewPort.attachScene(rootNode);
-        guiViewPort.attachScene(guiNode);
+            guiNode.setQueueBucket(Bucket.Gui);
+            guiNode.setCullHint(CullHint.Never);
+            viewPort.attachScene(rootNode);
+            guiViewPort.attachScene(guiNode);
 
-        if (inputManager != null) {
+            if (inputManager != null) {
 
-            // We have to special-case the FlyCamAppState because too
-            // many SimpleApplication subclasses expect it to exist in
-            // simpleInit().  But at least it only gets initialized if
-            // the app state is added.
-            if (stateManager.getState(FlyCamAppState.class) != null) {
-                flyCam = new FlyByCamera(cam);
-                flyCam.setMoveSpeed(1f); // odd to set this here but it did it before
-                stateManager.getState(FlyCamAppState.class).setCamera(flyCam);
-            }
+                // We have to special-case the FlyCamAppState because too
+                // many SimpleApplication subclasses expect it to exist in
+                // simpleInit().  But at least it only gets initialized if
+                // the app state is added.
+                if (stateManager.getState(FlyCamAppState.class) != null) {
+                    flyCam = new FlyByCamera(cam);
+                    flyCam.setMoveSpeed(1f); // odd to set this here but it did it before
+                    stateManager.getState(FlyCamAppState.class).setCamera(flyCam);
+                }
 
-            if (context.getType() == Type.Display) {
-                inputManager.addMapping(INPUT_MAPPING_EXIT, new KeyTrigger(KeyInput.KEY_ESCAPE));
+                if (context.getType() == Type.Display) {
+                    inputManager.addMapping(INPUT_MAPPING_EXIT, new KeyTrigger(KeyInput.KEY_ESCAPE));
+                }
+
+                if (stateManager.getState(StatsAppState.class) != null) {
+                    inputManager.addMapping(INPUT_MAPPING_HIDE_STATS, new KeyTrigger(KeyInput.KEY_F5));
+                    inputManager.addListener(actionListener, INPUT_MAPPING_HIDE_STATS);
+                }
+
+                inputManager.addListener(actionListener, INPUT_MAPPING_EXIT);
             }
 
             if (stateManager.getState(StatsAppState.class) != null) {
-                inputManager.addMapping(INPUT_MAPPING_HIDE_STATS, new KeyTrigger(KeyInput.KEY_F5));
-                inputManager.addListener(actionListener, INPUT_MAPPING_HIDE_STATS);
+                // Some tests rely on having access to fpsText
+                // for quick display.  Maybe a different way would be better.
+                stateManager.getState(StatsAppState.class).setFont(guiFont);
+                fpsText = stateManager.getState(StatsAppState.class).getFpsText();
             }
 
-            inputManager.addListener(actionListener, INPUT_MAPPING_EXIT);
+            // call user code
+            simpleInitApp();
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
         }
+    }
 
-        if (stateManager.getState(StatsAppState.class) != null) {
-            // Some tests rely on having access to fpsText
-            // for quick display.  Maybe a different way would be better.
-            stateManager.getState(StatsAppState.class).setFont(guiFont);
-            fpsText = stateManager.getState(StatsAppState.class).getFpsText();
+    public void dacapoStarting() {
+        try {
+          dacapoRequestsStarting.invoke(null);
+        } catch (IllegalAccessException e) {
+          System.err.println("Failed to access DaCapo latency reporter: "+e);
+        } catch (InvocationTargetException e) {
+          System.err.println("Failed to invoke LatencyReporter.requestsStarting(): "+e);
         }
+    }
+    
+    public void dacapoFinished() {
+        try {
+          dacapoRequestsFinished.invoke(null);
+        } catch (IllegalAccessException e) {
+          System.err.println("Failed to access DaCapo latency reporter: "+e);
+        } catch (InvocationTargetException e) {
+          System.err.println("Failed to invoke LatencyReporter.requestsFinished(): "+e);
+        }
+    }
 
-        // call user code
-        simpleInitApp();
+    public void dacapoStart() {
+        try {
+            dacapoRequestStart.invoke(null, 0);  // only one reporter object
+        } catch (IllegalAccessException e) {
+            System.err.println("Failed to access DaCapo latency reporter: "+e);
+        } catch (InvocationTargetException e) {
+            System.err.println("Failed to invoke LatencyReporter.start(): "+e);
+        }
+    }
+
+    public void dacapoEnd() {
+        try {
+            dacapoRequestEnd.invoke(null, 0);  // only one reporter object
+        } catch (IllegalAccessException e) {
+            System.err.println("Failed to access DaCapo latency reporter: "+e);
+        } catch (InvocationTargetException e) {
+            System.err.println("Failed to invoke LatencyReporter.end(): "+e);
+        }
     }
 
     @Override
@@ -258,7 +328,8 @@ public abstract class SimpleApplication extends LegacyApplication {
         stateManager.update(tpf);
 
         // simple update and root node
-        simpleUpdate(tpf);
+        // simpleUpdate(tpf);
+        dacapoUpdate();
 
         if (prof != null)
             prof.appStep(AppStep.SpatialUpdate);
@@ -296,6 +367,30 @@ public abstract class SimpleApplication extends LegacyApplication {
     }
 
     public abstract void simpleInitApp();
+
+    private void dacapoUpdate() {
+        dacapoEnd();
+
+        int frameCount = ((NanoTimer) timer).getFrameCount();
+        int tenPercent = framesToRender / 10;
+        if (frameCount % tenPercent == 0) {
+            System.out.print("\r"+(frameCount / tenPercent)+"0%");
+        }
+        if (frameCount == framesToRender) {
+            /* we're done; terminate */
+            synchronized (context){
+                System.out.println();
+                dacapoFinished();
+                System.out.println("Rendered "+frameCount+" frames for "+this.getClass().getSimpleName());
+                context.notify();
+                this.stop();
+            }            
+        } else {
+            /* update camera for the next frame, using seeded random number */
+            dacapoStart();
+            cam.setLocation(cam.getLocation().setY(cam.getLocation().getY()+ (random.nextFloat()-0.5f) * 3));
+        }
+    }
 
     public void simpleUpdate(float tpf) {
     }

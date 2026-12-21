@@ -266,12 +266,15 @@ public class DesktopAssetManager implements AssetManager {
     @SuppressWarnings("unchecked")
     protected <T> T loadLocatedAsset(AssetKey<T> key, AssetInfo info, AssetProcessor proc, AssetCache cache) {
         AssetLoader loader = handler.aquireLoader(key);
-        Object obj;
+        Object obj = null;
         try {
             handler.establishParentKey(key);
             obj = loader.load(info);
         } catch (IOException ex) {
-            throw new AssetLoadException("An exception has occurred while loading asset: " + key, ex);
+            System.err.println(ex);
+            ex.printStackTrace();
+            System.exit(1);
+            // throw new AssetLoadException("An exception has occurred while loading asset: " + key, ex);
         } finally {
             handler.releaseParentKey(key);
         }

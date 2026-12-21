@@ -1,5 +1,6 @@
 dependencies {
     api project(':jme3-core')
+    compile 'com.sun.xml.ws:jaxws-ri:2.3.2'
 }
 
 javadoc {

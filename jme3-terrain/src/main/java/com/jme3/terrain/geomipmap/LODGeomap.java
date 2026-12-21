@@ -78,34 +78,41 @@ public class LODGeomap extends GeoMap {
     }
 
     public Mesh createMesh(Vector3f scale, Vector2f tcScale, Vector2f tcOffset, float offsetAmount, int totalSize, boolean center, int lod, boolean rightLod, boolean topLod, boolean leftLod, boolean bottomLod) {
-        FloatBuffer pb = writeVertexArray(null, scale, center);
-        FloatBuffer texb = writeTexCoordArray(null, tcOffset, tcScale, offsetAmount, totalSize);
-        FloatBuffer nb = writeNormalArray(null, scale);
-        IndexBuffer ib = writeIndexArrayLodDiff(lod, rightLod, topLod, leftLod, bottomLod, totalSize);
-        FloatBuffer bb = BufferUtils.createFloatBuffer(getWidth() * getHeight() * 3);
-        FloatBuffer tanb = BufferUtils.createFloatBuffer(getWidth() * getHeight() * 3);
-        writeTangentArray(nb, tanb, bb, texb, scale);
-        Mesh m = new Mesh();
-        m.setMode(Mode.TriangleStrip);
-        m.setBuffer(Type.Position, 3, pb);
-        m.setBuffer(Type.Normal, 3, nb);
-        m.setBuffer(Type.Tangent, 3, tanb);
-        m.setBuffer(Type.Binormal, 3, bb);
-        m.setBuffer(Type.TexCoord, 2, texb);
-        switch (ib.getFormat()) {
-            case UnsignedInt:
-                m.setBuffer(Type.Index, 3, (IntBuffer) ib.getBuffer());
-                break;
-            case UnsignedShort:
-                m.setBuffer(Type.Index, 3, (ShortBuffer) ib.getBuffer());
-                break;
-            case UnsignedByte:
-                m.setBuffer(Type.Index, 3, (ByteBuffer) ib.getBuffer());
-                break;
+        try {
+            FloatBuffer pb = writeVertexArray(null, scale, center);
+            FloatBuffer texb = writeTexCoordArray(null, tcOffset, tcScale, offsetAmount, totalSize);
+            FloatBuffer nb = writeNormalArray(null, scale);
+            IndexBuffer ib = writeIndexArrayLodDiff(lod, rightLod, topLod, leftLod, bottomLod, totalSize);
+            FloatBuffer bb = BufferUtils.createFloatBuffer(getWidth() * getHeight() * 3);
+            FloatBuffer tanb = BufferUtils.createFloatBuffer(getWidth() * getHeight() * 3);
+            writeTangentArray(nb, tanb, bb, texb, scale);
+            Mesh m = new Mesh();
+            m.setMode(Mode.TriangleStrip);
+            m.setBuffer(Type.Position, 3, pb);
+            m.setBuffer(Type.Normal, 3, nb);
+            m.setBuffer(Type.Tangent, 3, tanb);
+            m.setBuffer(Type.Binormal, 3, bb);
+            m.setBuffer(Type.TexCoord, 2, texb);
+            switch (ib.getFormat()) {
+                case UnsignedInt:
+                    m.setBuffer(Type.Index, 3, (IntBuffer) ib.getBuffer());
+                    break;
+                case UnsignedShort:
+                    m.setBuffer(Type.Index, 3, (ShortBuffer) ib.getBuffer());
+                    break;
+                case UnsignedByte:
+                    m.setBuffer(Type.Index, 3, (ByteBuffer) ib.getBuffer());
+                    break;
+            }
+            m.setStatic();
+            m.updateBound();
+            return m;
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
         }
-        m.setStatic();
-        m.updateBound();
-        return m;
+        return null;
     }
 
     public FloatBuffer writeTexCoordArray(FloatBuffer store, Vector2f offset, Vector2f scale, float offsetAmount, int totalSize) {

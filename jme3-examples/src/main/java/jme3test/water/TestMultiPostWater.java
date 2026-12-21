@@ -44,6 +44,7 @@ import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.system.AppSettings;
+import com.jme3.system.JmeContext;
 import com.jme3.terrain.geomipmap.TerrainQuad;
 import com.jme3.terrain.heightmap.AbstractHeightMap;
 import com.jme3.terrain.heightmap.ImageBasedHeightMap;
@@ -70,15 +71,14 @@ public class TestMultiPostWater extends SimpleApplication {
         TestMultiPostWater app = new TestMultiPostWater();
         AppSettings s = new AppSettings(true);
         s.setRenderer(AppSettings.LWJGL_OPENGL2);
-        s.setAudioRenderer(AppSettings.LWJGL_OPENAL);
         app.setSettings(s);
 
-        app.start();
+        app.start(JmeContext.Type.Headless);
     }
 
     @Override
     public void simpleInitApp() {
-
+        System.out.print("Initializing...");
 //      setDisplayFps(false);
 //      setDisplayStatView(false);
 
@@ -156,6 +156,10 @@ public class TestMultiPostWater extends SimpleApplication {
         fpp.addFilter(water3);
 
         viewPort.addProcessor(fpp);
+        System.out.println("...done.");
+
+        dacapoStarting();
+        dacapoStart();
 
         //fpp.setNumSamples(4);
     }
@@ -212,5 +216,6 @@ public class TestMultiPostWater extends SimpleApplication {
 
     @Override
     public void simpleUpdate(float tpf) {
+        super.simpleUpdate(tpf);
     }
 }

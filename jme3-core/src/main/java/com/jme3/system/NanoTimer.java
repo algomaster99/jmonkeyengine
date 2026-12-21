@@ -46,6 +46,7 @@ public class NanoTimer extends Timer {
     private long previousTime;
     private float tpf;
     private float fps;
+    private int frameCount;
     
     public NanoTimer() {
         startTime = System.nanoTime();
@@ -82,11 +83,16 @@ public class NanoTimer extends Timer {
         return tpf;
     }
 
+    public int getFrameCount() {
+        return frameCount;
+    }
+
     @Override
     public void update() {
         tpf = (getTime() - previousTime) * (1.0f / TIMER_RESOLUTION);
         fps = 1.0f / tpf;
         previousTime = getTime();
+        frameCount++;
     }
     
     @Override

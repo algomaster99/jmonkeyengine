@@ -302,27 +302,33 @@ public class LegacyApplication implements Application, SystemListener {
      * units respectively.
      */
     private void initCamera() {
-        cam = new Camera(settings.getWidth(), settings.getHeight());
+        try {
+            cam = new Camera(settings.getWidth(), settings.getHeight());
 
-        cam.setFrustumPerspective(45f, (float) cam.getWidth() / cam.getHeight(), 1f, 1000f);
-        cam.setLocation(new Vector3f(0f, 0f, 10f));
-        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
+            cam.setFrustumPerspective(45f, (float) cam.getWidth() / cam.getHeight(), 1f, 1000f);
+            cam.setLocation(new Vector3f(0f, 0f, 10f));
+            cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
 
-        renderManager = new RenderManager(renderer);
-        //Remy - 09/14/2010 set the timer in the renderManager
-        renderManager.setTimer(timer);
+            renderManager = new RenderManager(renderer);
+            //Remy - 09/14/2010 set the timer in the renderManager
+            renderManager.setTimer(timer);
 
-        if (prof != null) {
-            renderManager.setAppProfiler(prof);
+            if (prof != null) {
+                renderManager.setAppProfiler(prof);
+            }
+
+            viewPort = renderManager.createMainView("Default", cam);
+            viewPort.setClearFlags(true, true, true);
+
+            // Create a new cam for the gui
+            Camera guiCam = new Camera(settings.getWidth(), settings.getHeight());
+            guiViewPort = renderManager.createPostView("Gui Default", guiCam);
+            guiViewPort.setClearFlags(false, false, false);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
         }
-
-        viewPort = renderManager.createMainView("Default", cam);
-        viewPort.setClearFlags(true, true, true);
-
-        // Create a new cam for the gui
-        Camera guiCam = new Camera(settings.getWidth(), settings.getHeight());
-        guiViewPort = renderManager.createPostView("Gui Default", guiCam);
-        guiViewPort.setClearFlags(false, false, false);
     }
 
     /**
@@ -462,7 +468,7 @@ public class LegacyApplication implements Application, SystemListener {
      * @param contextType the type of context to create
      */
     public void start(JmeContext.Type contextType) {
-        start(contextType, false);
+        start(contextType, true);
     }
 
     /**
@@ -630,23 +636,29 @@ public class LegacyApplication implements Application, SystemListener {
      */
     @Override
     public void initialize() {
-        if (assetManager == null) {
-            initAssetManager();
+        try {
+            if (assetManager == null) {
+                initAssetManager();
+            }
+
+            initDisplay();
+            initCamera();
+
+            if (inputEnabled) {
+                initInput();
+            }
+            initAudio();
+
+            // update timer so that the next delta is not too large
+    //        timer.update();
+            timer.reset();
+
+            // user code here
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
         }
-
-        initDisplay();
-        initCamera();
-
-        if (inputEnabled) {
-            initInput();
-        }
-        initAudio();
-
-        // update timer so that the next delta is not too large
-//        timer.update();
-        timer.reset();
-
-        // user code here
     }
 
     /**

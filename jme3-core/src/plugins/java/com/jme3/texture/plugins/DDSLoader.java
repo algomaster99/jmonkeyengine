@@ -482,8 +482,14 @@ public class DDSLoader implements AssetLoader {
      * @throws java.io.IOException If an error occurred while reading from InputStream
      */
     public ByteBuffer readGrayscale2D(boolean flip, int totalSize) throws IOException {
-        ByteBuffer buffer = BufferUtils.createByteBuffer(totalSize);
-
+        ByteBuffer buffer = null;
+        try {
+            buffer = BufferUtils.createByteBuffer(totalSize);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+        }
         if (bpp == 8) {
             logger.finest("Source image format: R8");
         }
@@ -533,8 +539,14 @@ public class DDSLoader implements AssetLoader {
         int sourcebytesPP = bpp / 8;
         int targetBytesPP = pixelFormat.getBitsPerPixel() / 8;
 
-        ByteBuffer dataBuffer = BufferUtils.createByteBuffer(totalSize);
-
+        ByteBuffer dataBuffer = null;
+        try {
+            dataBuffer = BufferUtils.createByteBuffer(totalSize);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+        }
         int mipWidth = width;
         int mipHeight = height;
 
@@ -586,8 +598,14 @@ public class DDSLoader implements AssetLoader {
     public ByteBuffer readDXT2D(boolean flip, int totalSize) throws IOException {
         logger.finest("Source image format: DXT");
 
-        ByteBuffer buffer = BufferUtils.createByteBuffer(totalSize);
-
+        ByteBuffer buffer = null;
+        try {
+            buffer = BufferUtils.createByteBuffer(totalSize);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+        }
         int mipWidth = width;
         int mipHeight = height;
 
@@ -621,8 +639,15 @@ public class DDSLoader implements AssetLoader {
      * @throws java.io.IOException If an error occurred while reading from InputStream
      */
     public ByteBuffer readGrayscale3D(boolean flip, int totalSize) throws IOException {
-        ByteBuffer buffer = BufferUtils.createByteBuffer(totalSize * depth);
-
+        ByteBuffer buffer = null;
+        try {
+            buffer = BufferUtils.createByteBuffer(totalSize * depth);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+        }
+        
         if (bpp == 8) {
             logger.finest("Source image format: R8");
         }
@@ -675,8 +700,14 @@ public class DDSLoader implements AssetLoader {
         int sourcebytesPP = bpp / 8;
         int targetBytesPP = pixelFormat.getBitsPerPixel() / 8;
 
-        ByteBuffer dataBuffer = BufferUtils.createByteBuffer(totalSize * depth);
-
+        ByteBuffer dataBuffer = null;
+        try {
+            dataBuffer = BufferUtils.createByteBuffer(totalSize * depth);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
+        }
         for (int k = 0; k < depth; k++) {
             //   ByteBuffer dataBuffer = BufferUtils.createByteBuffer(totalSize);
             int mipWidth = width;
@@ -716,6 +747,7 @@ public class DDSLoader implements AssetLoader {
             }
         }
         dataBuffer.rewind();
+
         return dataBuffer;
     }
 
@@ -730,32 +762,39 @@ public class DDSLoader implements AssetLoader {
     public ByteBuffer readDXT3D(boolean flip, int totalSize) throws IOException {
         logger.finest("Source image format: DXT");
 
-        ByteBuffer bufferAll = BufferUtils.createByteBuffer(totalSize * depth);
+        ByteBuffer bufferAll = null;
+        try {
+            bufferAll = BufferUtils.createByteBuffer(totalSize * depth);
 
-        for (int i = 0; i < depth; i++) {
-            ByteBuffer buffer = BufferUtils.createByteBuffer(totalSize);
-            int mipWidth = width;
-            int mipHeight = height;
-            for (int mip = 0; mip < mipMapCount; mip++) {
-                if (flip) {
-                    byte[] data = new byte[sizes[mip]];
-                    in.readFully(data);
-                    ByteBuffer wrapped = ByteBuffer.wrap(data);
-                    wrapped.rewind();
-                    ByteBuffer flipped = DXTFlipper.flipDXT(wrapped, mipWidth, mipHeight, pixelFormat);
-                    flipped.rewind();
-                    buffer.put(flipped);
-                } else {
-                    byte[] data = new byte[sizes[mip]];
-                    in.readFully(data);
-                    buffer.put(data);
+            for (int i = 0; i < depth; i++) {
+                ByteBuffer buffer = BufferUtils.createByteBuffer(totalSize);
+                int mipWidth = width;
+                int mipHeight = height;
+                for (int mip = 0; mip < mipMapCount; mip++) {
+                    if (flip) {
+                        byte[] data = new byte[sizes[mip]];
+                        in.readFully(data);
+                        ByteBuffer wrapped = ByteBuffer.wrap(data);
+                        wrapped.rewind();
+                        ByteBuffer flipped = DXTFlipper.flipDXT(wrapped, mipWidth, mipHeight, pixelFormat);
+                        flipped.rewind();
+                        buffer.put(flipped);
+                    } else {
+                        byte[] data = new byte[sizes[mip]];
+                        in.readFully(data);
+                        buffer.put(data);
+                    }
+
+                    mipWidth = Math.max(mipWidth / 2, 1);
+                    mipHeight = Math.max(mipHeight / 2, 1);
                 }
-
-                mipWidth = Math.max(mipWidth / 2, 1);
-                mipHeight = Math.max(mipHeight / 2, 1);
+                buffer.rewind();
+                bufferAll.put(buffer);
             }
-            buffer.rewind();
-            bufferAll.put(buffer);
+        } catch (OutOfMemoryError e) {
+            System.err.println(e);
+            e.printStackTrace();
+            System.exit(1);
         }
 
         return bufferAll;
@@ -811,7 +850,6 @@ public class DDSLoader implements AssetLoader {
                 allMaps.add(readRGB2D(flip, totalSize));
             }
         }
-
         return allMaps;
     }
 
